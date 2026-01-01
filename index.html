@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intensity Metronome</title>
+
+<style>
+body{
+  font-family:system-ui,sans-serif;
+  background:#0f172a;
+  color:#e5e7eb;
+  display:flex;
+  justify-content:center;
+  padding:20px;
+}
+.panel{
+  background:#020617;
+  padding:20px;
+  border-radius:14px;
+  width:380px;
+  max-width:95vw;
+  box-shadow:0 20px 40px rgba(0,0,0,.6);
+}
+h1{text-align:center;margin-top:0}
+.info{text-align:center;margin-bottom:10px;font-size:.95rem;color:#93c5fd}
+.pattern{font-size:1.1rem;font-weight:600;text-align:center;margin:8px 0}
+.timer{text-align:center;font-size:.85rem;color:#9ca3af;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{
+  flex:1;
+  padding:12px;
+  border-radius:999px;
+  border:none;
+  background:#1d4ed8;
+  color:#fff;
+  font-weight:600;
+  cursor:pointer;
+}
+button.secondary{background:#374151}
+button.active{background:#22c55e;color:#022c22}
+button:disabled{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+
+<body>
+<div class="panel">
+<h1>Intensity Metronome</h1>
+
+<div class="info">
+Intensity: <span id="level">–</span> |
+BPM: <span id="bpm">–</span>
+</div>
+
+<div class="pattern" id="pattern">No pattern</div>
+<div class="timer">Pattern changes in <span id="countdown">–</span>s</div>
+
+<div class="row">
+<button data-level="1">Level 1</button>
+<button data-level="2">Level 2</button>
+<button data-level="3">Level 3</button>
+<button data-level="4">Level 4</button>
+<button data-level="5">Level 5</button>
+</div>
+
+<button id="stopBtn" class="secondary" style="margin-top:10px">Stop</button>
+</div>
+
+<script>
+/* ===== AUDIO ===== */
+let audioCtx;
+function initAudio(){
+  if(!audioCtx){
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  }
+}
+function clickSound(accent=false){
+  const o=audioCtx.createOscillator();
+  const g=audioCtx.createGain();
+  o.frequency.value=accent?1200:800;
+  g.gain.value=0.25;
+  o.connect(g).connect(audioCtx.destination);
+  o.start();
+  o.stop(audioCtx.currentTime+0.05);
+}
+
+/* ===== GAME STATE ===== */
+let currentLevel=null;
+let bpm=0;
+let beatInterval=null;
+let patternTimer=null;
+let countdownTimer=null;
+let patternIndex=0;
+let currentPattern=[];
+let secondsLeft=60;
+
+/* ===== INTENSITY SETTINGS ===== */
+const levels={
+  1:{min:20,max:30},
+  2:{min:30,max:45},
+  3:{min:45,max:60},
+  4:{min:60,max:80},
+  5:{min:80,max:100}
+};
+
+/* ===== PATTERNS ===== */
+const patterns=[
+  [1,1,1,1],
+  [1,1,1,0],
+  [2,0,2,0],
+  [3,0,3,0],
+  [1,2,1],
+  [2,1,2],
+  [1,0,1,0,1],
+  [3,1],
+  [4],
+  [2,0,1,0]
+];
+
+function pickPattern(){
+  currentPattern=patterns[Math.floor(Math.random()*patterns.length)];
+  patternIndex=0;
+  document.getElementById('pattern').textContent=
+    currentPattern.map(v=>v===0?'–':v).join(' ');
+}
+
+/* ===== METRONOME LOOP ===== */
+function startBeat(){
+  clearInterval(beatInterval);
+  const ms=60000/bpm;
+  beatInterval=setInterval(()=>{
+    const step=currentPattern[patternIndex];
+    if(step>0){
+      for(let i=0;i<step;i++){
+        setTimeout(()=>clickSound(i===0),i*120);
+      }
+    }
+    patternIndex=(patternIndex+1)%currentPattern.length;
+  },ms);
+}
+
+/* ===== PATTERN CHANGE ===== */
+function startPatternCycle(){
+  secondsLeft=60;
+  document.getElementById('countdown').textContent=secondsLeft;
+  clearInterval(countdownTimer);
+  countdownTimer=setInterval(()=>{
+    secondsLeft--;
+    document.getElementById('countdown').textContent=secondsLeft;
+    if(secondsLeft<=0){
+      pickPattern();
+      startBeat();
+      secondsLeft=60;
+    }
+  },1000);
+}
+
+/* ===== START LEVEL ===== */
+function startLevel(lvl){
+  initAudio();
+  currentLevel=lvl;
+  bpm=Math.floor(Math.random()*(levels[lvl].max-levels[lvl].min))+levels[lvl].min;
+  document.getElementById('level').textContent=lvl;
+  document.getElementById('bpm').textContent=bpm;
+  pickPattern();
+  startBeat();
+  startPatternCycle();
+
+  document.querySelectorAll('button[data-level]').forEach(b=>{
+    b.classList.toggle('active',b.dataset.level==lvl);
+  });
+}
+
+/* ===== STOP ===== */
+function stopAll(){
+  clearInterval(beatInterval);
+  clearInterval(patternTimer);
+  clearInterval(countdownTimer);
+  document.getElementById('pattern').textContent='Stopped';
+  document.getElementById('countdown').textContent='–';
+  document.getElementById('level').textContent='–';
+  document.getElementById('bpm').textContent='–';
+  document.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+}
+
+/* ===== EVENTS ===== */
+document.querySelectorAll('button[data-level]').forEach(btn=>{
+  btn.onclick=()=>startLevel(btn.dataset.level);
+});
+document.getElementById('stopBtn').onclick=stopAll;
+</script>
+</body>
+</html>
